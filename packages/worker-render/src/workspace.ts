@@ -1,7 +1,7 @@
 import type { Db } from '@contentskills/db';
 import { storageKey, type ObjectStorage } from '@contentskills/storage';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { SPEC_FILE, TRIAL_SCRIPT } from './commands';
@@ -258,6 +258,15 @@ async function prepare(
   const blank = Object.keys(project.storyboard).length === 0;
   const storyboardText = blank ? '' : `${JSON.stringify(project.storyboard, null, 1)}\n`;
   if (!blank) await writeFile(join(dir, 'storyboard.json'), storyboardText);
+  // A renamed video still names its files by its earlier name, and a copy by the name of its original: that name leads to this folder as well.
+  // The addresses stay as they are, because a drawn scene is kept only while its part of the storyboard is what was drawn.
+  // An effect takes several files as one string, split with "|".
+  for (const [, name] of storyboardText.matchAll(/["|] *\/?projects\/([a-z0-9][a-z0-9-]*)\//g)) {
+    const earlier = join(deps.pipelineDir, 'projects', name!);
+    if (existsSync(earlier)) continue;
+    await symlink(dir, earlier, 'junction');
+    partial.extraFiles.push(earlier);
+  }
   if (project.plan) await writeFile(join(dir, planPath(project.storyboard)), `${JSON.stringify(project.plan, null, 1)}\n`);
   // The pipeline makes the final video only from an approved storyboard, and
   // checks the approval against the file's fingerprint. The API has already
