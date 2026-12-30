@@ -234,6 +234,9 @@ export async function writeThemeFolder(
     }
 }
 
+/** How many earlier names of a project a job follows to its folder. */
+const EARLIER_NAMES = 20;
+
 async function prepare(
   deps: { db: Db; storage: ObjectStorage; pipelineDir: string; cacheDir: string; allowThemePython?: boolean },
   project: ProjectForJob,
@@ -261,8 +264,11 @@ async function prepare(
   // A renamed video still names its files by its earlier name, and a copy by the name of its original: that name leads to this folder as well.
   // The addresses stay as they are, because a drawn scene is kept only while its part of the storyboard is what was drawn.
   // An effect takes several files as one string, split with "|".
-  for (const [, name] of storyboardText.matchAll(/["|] *\/?projects\/([a-z0-9][a-z0-9-]*)\//g)) {
-    const earlier = join(deps.pipelineDir, 'projects', name!);
+  // Only what can be a project's name (the pattern of ProjectName), and no more than a video collects by being renamed and copied:
+  // the storyboard is written by the user, and each name becomes a link in the run folder.
+  const earlierNames = new Set([...storyboardText.matchAll(/["|] *\/?projects\/([a-z0-9][a-z0-9-]{0,59})\//g)].map((match) => match[1]!));
+  for (const name of [...earlierNames].slice(0, EARLIER_NAMES)) {
+    const earlier = join(deps.pipelineDir, 'projects', name);
     if (existsSync(earlier)) continue;
     await symlink(dir, earlier, 'junction');
     partial.extraFiles.push(earlier);
